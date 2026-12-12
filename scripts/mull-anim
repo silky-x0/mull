@@ -1,0 +1,27 @@
+# Sourced by the hotkey helpers, not run directly. Notification daemons draw
+# icons static, so this animates by replacing the notification's icon in turn.
+#   animate NAME ID SUMMARY BODY   loop assets/frames/NAME-*.png on notification ID
+#   stop_anim                      stop it before sending the final notification
+
+frames_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../assets/frames"
+
+animate() {
+	local frames=("$frames_dir/$1"-*.png)
+	(
+		# The trap fires only after the running notify-send exits, so stop_anim's
+		# wait guarantees no stale frame lands on top of the result.
+		trap exit TERM
+		while :; do
+			for f in "${frames[@]}"; do
+				sleep 0.15
+				notify-send -a mull -i "$f" -r "$2" "$3" "$4"
+			done
+		done
+	) &
+	anim=$!
+}
+
+stop_anim() {
+	kill "$anim" 2>/dev/null
+	wait "$anim" 2>/dev/null
+}

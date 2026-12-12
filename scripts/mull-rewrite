@@ -4,6 +4,7 @@
 # Install by symlinking into PATH so the icon path below resolves to this repo.
 
 icon="$(dirname "$(readlink -f "$0")")/../assets/mascot-rewrite.png"
+. "$(dirname "$(readlink -f "$0")")/mull-anim"
 
 input=$(wl-paste --primary --no-newline 2>/dev/null)
 if [[ -z $input ]]; then
@@ -12,8 +13,12 @@ if [[ -z $input ]]; then
 fi
 
 id=$(notify-send -a mull -i "$icon" -p "mull" "Rewriting…")
+animate rewrite "$id" "mull" "Rewriting…"
 
-if out=$(printf '%s' "$input" | mull rewrite "$@" 2>&1); then
+out=$(printf '%s' "$input" | mull rewrite "$@" 2>&1)
+ok=$?
+stop_anim
+if ((ok == 0)); then
 	printf '%s' "$out" | wl-copy
 	notify-send -a mull -i "$icon" -r "$id" "Rewritten, ready to paste" "$out"
 else

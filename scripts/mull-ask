@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 icon="$(dirname "$(readlink -f "$0")")/../assets/mascot-ask.png"
+. "$(dirname "$(readlink -f "$0")")/mull-anim"
 
 args=(-dmenu -i -p "mull ask" -theme-str 'entry { placeholder: "Ask a question…"; }')
 if [[ -f ~/.local/share/rofi/themes/clipboard.rasi ]]; then
@@ -13,7 +14,11 @@ question=$(rofi "${args[@]}") || exit 0
 [[ -z $question ]] && exit 0
 
 id=$(notify-send -a mull -i "$icon" -p "mull" "Thinking…")
-if out=$(mull ask "$question" 2>&1); then
+animate ask "$id" "mull" "Thinking…"
+out=$(mull ask "$question" 2>&1)
+ok=$?
+stop_anim
+if ((ok == 0)); then
 	printf '%s' "$out" | wl-copy
 	notify-send -a mull -i "$icon" -r "$id" "Answer, ready to paste" "$out"
 else
