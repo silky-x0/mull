@@ -17,8 +17,9 @@ import (
 
 var usage = `usage: echo "text" | mull [-v] rewrite [` + presetNames + ` | instruction...]
        mull presets      list preset names, custom ones included
-       mull ask <question>            answer a question
+       mull ask <question>            answer a question; piped stdin is the text it is about
        mull summarize                 summarize text from stdin
+       mull look [question]           answer about a PNG screen region on stdin; no question summarizes
        mull transcribe <audio-file>   speech to text (Groq Whisper, needs GROQ_API_KEY)
        mull version      print the version
 
@@ -59,6 +60,8 @@ func main() {
 		exitOn(ask(verbose, stream, args[1:]))
 	case "summarize":
 		exitOn(summarize(verbose, stream))
+	case "look":
+		exitOn(look(verbose, stream, args[1:]))
 	case "transcribe":
 		if len(args) != 2 {
 			fmt.Fprintln(os.Stderr, usage)

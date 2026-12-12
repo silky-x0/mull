@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,6 +25,8 @@ type OpenAI struct {
 	BaseURL string // e.g. https://api.groq.com/openai/v1
 	APIKey  string
 	Model   string // e.g. google/gemma-4-31b-it:free
+	// VisionModel answers CompleteImage; empty means this backend can't see.
+	VisionModel string
 }
 
 // Request/response shapes: only the fields mull uses.
@@ -52,14 +55,55 @@ type chatResponse struct {
 	} `json:"choices"`
 }
 
+type imageRequest struct {
+	Model    string `json:"model"`
+	Messages []any  `json:"messages"`
+}
+
+type imageMessage struct {
+	Role    string      `json:"role"`
+	Content []imagePart `json:"content"`
+}
+
+type imagePart struct {
+	Type     string    `json:"type"`
+	Text     string    `json:"text,omitempty"`
+	ImageURL *imageURL `json:"image_url,omitempty"`
+}
+
+type imageURL struct {
+	URL string `json:"url"`
+}
+
 func (o OpenAI) Complete(ctx context.Context, instruction, input string) (Reply, error) {
-	body, err := json.Marshal(chatRequest{
+	return o.chat(ctx, chatRequest{
 		Model: o.Model,
 		Messages: []chatMessage{
 			{Role: "system", Content: instruction},
 			{Role: "user", Content: input},
 		},
 	})
+}
+
+// CompleteImage sends input plus the PNG inline (as a data URL) to VisionModel.
+func (o OpenAI) CompleteImage(ctx context.Context, instruction, input string, png []byte) (Reply, error) {
+	if o.VisionModel == "" {
+		return Reply{}, ErrNoVision
+	}
+	return o.chat(ctx, imageRequest{
+		Model: o.VisionModel,
+		Messages: []any{
+			chatMessage{Role: "system", Content: instruction},
+			imageMessage{Role: "user", Content: []imagePart{
+				{Type: "text", Text: input},
+				{Type: "image_url", ImageURL: &imageURL{URL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)}},
+			}},
+		},
+	})
+}
+
+func (o OpenAI) chat(ctx context.Context, req any) (Reply, error) {
+	body, err := json.Marshal(req)
 	if err != nil {
 		return Reply{}, fmt.Errorf("encoding chat request: %w", err)
 	}

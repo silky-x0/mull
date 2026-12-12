@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Hotkey helper: drag out a screen region, then pick "copy text" or "summarize"
+# in rofi, or type a question about it.
+# Install by symlinking into PATH so the icon path below resolves to this repo.
+
+icon="$(dirname "$(readlink -f "$0")")/../assets/mascot.png"
+. "$(dirname "$(readlink -f "$0")")/mull-anim"
+
+dir="${XDG_RUNTIME_DIR:-/tmp}/mull"
+img="$dir/look.png"
+mkdir -p -m 700 "$dir"
+trap 'rm -f "$img"' EXIT
+
+region=$(slurp) || exit 0
+# Capture before rofi opens, so the menu is not in the shot.
+grim -g "$region" "$img" || exit 1
+
+args=(-dmenu -i -p "mull look" -theme-str 'entry { placeholder: "Pick, or ask about the region…"; }')
+if [[ -f ~/.local/share/rofi/themes/clipboard.rasi ]]; then
+	round=$(hyprctl -j getoption decoration:rounding | jq '.int')
+	border=$(hyprctl -j getoption general:border_size | jq '.int')
+	args+=(-theme clipboard
+		-theme-str "window { border: ${border}px; border-radius: $((round * 3 / 2))px; } element { border-radius: $((round == 0 ? 5 : round))px; }")
+fi
+
+choice=$(printf 'copy text\nsummarize\n' | rofi "${args[@]}") || exit 0
+[[ -z $choice ]] && exit 0
+
+if [[ $choice == "copy text" ]]; then
+	text=$(tesseract "$img" stdout 2>/dev/null | tr -d '\f')
+	if [[ -n ${text//[[:space:]]/} ]]; then
+		printf '%s' "$text" | wl-copy
+		notify-send -a mull -i "$icon" "Text copied" "$text"
+	else
+		notify-send -a mull -i "$icon" -u critical "mull failed" "No text found in the region"
+		exit 1
+	fi
+	exit 0
+fi
+
+[[ $choice == summarize ]] && set -- || set -- "$choice"
+id=$(notify-send -a mull -i "$icon" -p "mull" "Looking…")
+animate look "$id" "mull" "Looking…"
+out=$(mull look "$@" <"$img" 2>&1)
+ok=$?
+stop_anim
+if ((ok == 0)); then
+	printf '%s' "$out" | wl-copy
+	notify-send -a mull -i "$icon" -r "$id" "Answer, ready to paste" "$out"
+else
+	notify-send -a mull -i "$icon" -r "$id" -u critical "mull failed" "$out"
+	exit 1
+fi

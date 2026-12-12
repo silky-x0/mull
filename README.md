@@ -13,8 +13,8 @@ speak to type by voice. You bring the AI key (or your Claude subscription);
 mull does the plumbing.
 
 > **Status: early.** Working today: rewrite (hotkey + preset menu), ask,
-> summarize and push-to-talk dictation, on Groq with the Claude CLI as fallback.
-> Planned: screen understanding. See [Roadmap](#roadmap).
+> summarize, screen look and push-to-talk dictation, on Groq with the Claude CLI
+> as fallback. Planned: more CLI backends. See [Roadmap](#roadmap).
 
 ## Quick start
 
@@ -29,6 +29,7 @@ Tested on Arch + Hyprland. Other Wayland compositors work too, see
 | rewrite hotkey        | `wl-clipboard libnotify`            | `wl-clipboard libnotify-bin`             | `wl-clipboard libnotify`                  |
 | preset menu           | `rofi`                              | `rofi`                                   | `rofi` (or `rofi-wayland` on older releases) |
 | dictation             | `pipewire wtype`                    | `pipewire-bin wtype`                     | `pipewire-utils wtype`                    |
+| screen look           | `grim slurp tesseract tesseract-data-eng` | `grim slurp tesseract-ocr`         | `grim slurp tesseract`                    |
 
 You also need a notification daemon (mako, dunst, swaync…), which most
 desktop setups already run.
@@ -44,6 +45,7 @@ ln -s "$PWD/scripts/mull-menu"    ~/.local/bin/
 ln -s "$PWD/scripts/mull-dictate" ~/.local/bin/
 ln -s "$PWD/scripts/mull-ask"     ~/.local/bin/
 ln -s "$PWD/scripts/mull-summarize" ~/.local/bin/
+ln -s "$PWD/scripts/mull-look"     ~/.local/bin/
 ```
 
 Symlink the scripts rather than copying them: they find the mascot icons in the
@@ -96,6 +98,7 @@ part of the value.
 | `GROQ_API_KEY`       | —                    | Main backend: fast, free tier of 1,000 requests/day      |
 | `OPENROUTER_API_KEY` | —                    | Used instead of Groq when no Groq key is set             |
 | `MULL_MODEL`         | `openai/gpt-oss-20b` (Groq), `openrouter/free` (OpenRouter) | Model for the API backend |
+| `MULL_VISION_MODEL`  | `qwen/qwen3.8-27b` (Groq), none (OpenRouter) | Model that reads images for `mull look`; set it to use vision on OpenRouter |
 | `MULL_PRESET_<NAME>` | —                    | Custom rewrite preset, see [Rewrite modes](#rewrite-modes) |
 
 You need at least one of: a Groq key, an OpenRouter key, or a logged-in
@@ -115,13 +118,16 @@ backend fails, mull prints each failure so you can see what went wrong.
 echo "hey whats up cant come tmrw" | mull rewrite
 mull ask "what is a goroutine?"
 echo "long article..." | mull summarize
+cat build.log | mull ask "why did this fail?"
+grim -g "$(slurp)" - | mull look "what does this error mean?"
 mull transcribe recording.wav
 ```
 
 Add `-v` before or after the command, e.g. `mull rewrite -v`, to see which
 model answered (printed to stderr, so pipes stay clean). Add `-s` to print
 tokens as they arrive; the OpenAI backends stream, while the Claude CLI prints
-the finished answer in one go.
+the finished answer in one go. `mull look` answers from the image in one go and
+streams only when it falls back to the region's OCR text.
 
 mull reads text on stdin and prints the result on stdout. Running `mull rewrite`
 in a terminal without piping anything exits with a hint instead of waiting. It
@@ -227,7 +233,21 @@ bind = SUPER ALT, C, exec, mull-summarize
 hl.bind("SUPER + ALT + C", hl.dsp.exec_cmd("mull-summarize"), { description = "summarize selection with mull" })
 ```
 
-**Dictation (push-to-talk).** [`scripts/mull-dictate`](scripts/mull-dictate)
+**Look.** [`scripts/mull-look`](scripts/mull-look) lets you drag out a screen
+region, then opens rofi: pick `copy text` (local OCR, nothing is sent anywhere),
+`summarize`, or type a question about the region. The answer is copied and shown
+in a notification. Groq reads the image with its vision model; backends that
+can't see get the region's text through `tesseract` instead.
+
+```ini
+bind = SUPER ALT, L, exec, mull-look
+```
+
+```lua
+hl.bind("SUPER + ALT + L", hl.dsp.exec_cmd("mull-look"), { description = "look at a screen region with mull" })
+```
+
+**Dictation (push-to-talk). [`scripts/mull-dictate`](scripts/mull-dictate)
 records the default mic while a key is held, then transcribes with Groq Whisper,
 types the text into the focused window (`wtype`) and copies it to the clipboard.
 Bind the same key twice, once for press and once for release:
@@ -254,7 +274,7 @@ The scripts only need a Wayland session; only the key binding syntax differs.
 
 - **Sway / river / other wlroots compositors:** everything works. In Sway:
   `bindsym $mod+Alt+r exec mull-rewrite`, `bindsym $mod+Alt+a exec mull-ask`,
-  `bindsym $mod+Alt+c exec mull-summarize`, and for push-to-talk
+  `bindsym $mod+Alt+c exec mull-summarize`, `bindsym $mod+Alt+l exec mull-look`, and for push-to-talk
   `bindsym F9 exec mull-dictate start` plus `bindsym --release F9 exec mull-dictate stop`.
 - **KDE Plasma:** bind the commands in System Settings → Shortcuts. Dictation
   needs a press/release binding, which Plasma's shortcut editor can't do.
@@ -283,7 +303,8 @@ on its own.
 
 ### Privacy
 
-The text you rewrite and the audio you dictate are sent to Groq (or OpenRouter),
+The text you rewrite, the audio you dictate and the screen regions you look at
+(except `copy text`, which stays local) are sent to Groq (or OpenRouter),
 and on fallback to Anthropic through the `claude` CLI. Read their data policies
 before using mull on anything confidential. Your keys stay in
 `~/.config/mull/.env` (mode 600) and never leave your machine except to those APIs.
@@ -297,7 +318,8 @@ before using mull on anything confidential. Your keys stay in
 | `presets`   | List built-in and custom preset names | works   |
 | `version`   | Print the version                    | works   |
 | `summarize` | Summarize text from stdin            | works   |
-| `ask`       | Answer a quick question              | works   |
+| `ask`       | Answer a quick question; piped stdin is the text it is about | works   |
+| `look`      | Answer about, or summarize, a PNG screen region on stdin | works   |
 
 <p>
   <img src="assets/mascot-rewrite.png" alt="rewrite" width="96">
@@ -326,8 +348,9 @@ type Provider interface {
 
 ## Roadmap
 
-- Screen understanding (`mull look`) with a vision model
-- Later: region OCR, keyring key storage, packaging (AUR)
+- `gemini` CLI backend and `MULL_BACKENDS` to pick the backend order
+- Opt-in image input for CLI backends (`MULL_CLI_VISION`)
+- Later: keyring key storage, packaging (AUR)
 
 ## Development
 

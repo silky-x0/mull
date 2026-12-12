@@ -1,7 +1,10 @@
 // Package provider defines how mull talks to an AI backend.
 package provider
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // Provider sends an instruction plus input text to a model and returns its reply.
 // Every backend (Claude CLI, Gemini CLI, OpenRouter, Ollama...) implements this.
@@ -20,3 +23,11 @@ type Reply struct {
 type Streamer interface {
 	Stream(ctx context.Context, instruction, input string, onDelta func(string)) (Reply, error)
 }
+
+// ImageCompleter is a backend that can also look at a PNG image.
+type ImageCompleter interface {
+	CompleteImage(ctx context.Context, instruction, input string, png []byte) (Reply, error)
+}
+
+// ErrNoVision means the backend has no vision model configured.
+var ErrNoVision = errors.New("no vision model configured")

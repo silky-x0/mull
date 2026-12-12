@@ -176,3 +176,44 @@ func TestOpenAIErrorMessageIsClipped(t *testing.T) {
 		t.Fatalf("err = %v, want a clipped API error", err)
 	}
 }
+
+func TestOpenAICompleteImage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model    string `json:"model"`
+			Messages []struct {
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) != 2 {
+			t.Errorf("decode request: %v, %+v", err, req)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var parts []imagePart
+		if err := json.Unmarshal(req.Messages[1].Content, &parts); err != nil || len(parts) != 2 {
+			t.Errorf("user content = %s", req.Messages[1].Content)
+		} else if parts[0].Text != "what is this?" || parts[1].ImageURL == nil || parts[1].ImageURL.URL != "data:image/png;base64,UE5H" {
+			t.Errorf("parts = %+v", parts)
+		}
+		if req.Model != "vision" {
+			t.Errorf("model = %q, want the vision model", req.Model)
+		}
+		w.Write([]byte(`{"model":"vision","choices":[{"message":{"role":"assistant","content":"A pebble."}}]}`))
+	}))
+	defer srv.Close()
+
+	o := OpenAI{BaseURL: srv.URL, Model: "text", VisionModel: "vision"}
+	got, err := o.CompleteImage(context.Background(), "look", "what is this?", []byte("PNG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "A pebble." {
+		t.Errorf("text = %q", got.Text)
+	}
+
+	if _, err := (OpenAI{BaseURL: srv.URL}).CompleteImage(context.Background(), "look", "q", nil); !errors.Is(err, ErrNoVision) {
+		t.Errorf("no vision model: err = %v, want ErrNoVision", err)
+	}
+}
