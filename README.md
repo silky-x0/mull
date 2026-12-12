@@ -99,10 +99,12 @@ part of the value.
 | `OPENROUTER_API_KEY` | —                    | Used instead of Groq when no Groq key is set             |
 | `MULL_MODEL`         | `openai/gpt-oss-20b` (Groq), `openrouter/free` (OpenRouter) | Model for the API backend |
 | `MULL_VISION_MODEL`  | `qwen/qwen3.8-27b` (Groq), none (OpenRouter) | Model that reads images for `mull look`; set it to use vision on OpenRouter |
+| `MULL_BACKENDS`      | Groq or OpenRouter, then `claude`, then `gemini` | Which backends to try, in order, see [Backends and fallback](#backends-and-fallback) |
 | `MULL_PRESET_<NAME>` | —                    | Custom rewrite preset, see [Rewrite modes](#rewrite-modes) |
 
 You need at least one of: a Groq key, an OpenRouter key, or a logged-in
-[`claude`](https://docs.anthropic.com/en/docs/claude-code) CLI.
+[`claude`](https://docs.anthropic.com/en/docs/claude-code) or
+[`gemini`](https://github.com/google-gemini/gemini-cli) CLI.
 
 ### Backends and fallback
 
@@ -111,6 +113,22 @@ CLI on your Claude subscription (Haiku, ~4s) when the API errors (rate limit, ba
 key, outage) or its reply fails the [guardrail](#guardrail). Ctrl-C and the 60s
 timeout stop everything. Run with `-v` to see which backend answered. If every
 backend fails, mull prints each failure so you can see what went wrong.
+
+If the `gemini` CLI is installed, it is tried last, on your own Google login.
+Both CLIs run as plain completions: mull replaces their agent prompt with its
+own and turns off every tool, so a selection can't make them read files or run
+commands.
+
+To choose the backends and their order yourself, set `MULL_BACKENDS` to a
+comma-separated list of `groq`, `openrouter`, `claude` and `gemini`:
+
+```sh
+# ~/.config/mull/.env
+MULL_BACKENDS=gemini,groq   # gemini first, Groq as the fallback
+```
+
+A listed backend that isn't set up (no key, CLI not installed) is an error
+rather than being skipped.
 
 ## Usage
 
@@ -305,7 +323,8 @@ on its own.
 
 The text you rewrite, the audio you dictate and the screen regions you look at
 (except `copy text`, which stays local) are sent to Groq (or OpenRouter),
-and on fallback to Anthropic through the `claude` CLI. Read their data policies
+and on fallback to Anthropic through the `claude` CLI or Google through the
+`gemini` CLI. Read their data policies
 before using mull on anything confidential. Your keys stay in
 `~/.config/mull/.env` (mode 600) and never leave your machine except to those APIs.
 
@@ -336,7 +355,7 @@ before using mull on anything confidential. Your keys stay in
 | `claude` CLI (subscription)   | works (fallback) |
 | OpenRouter                    | works   |
 | Ollama / LM Studio            | planned (same OpenAI-compatible adapter, different base URL) |
-| `gemini` CLI                  | planned |
+| `gemini` CLI (Google login)   | works (fallback) |
 
 Every backend implements one interface in `internal/provider`:
 
@@ -348,7 +367,6 @@ type Provider interface {
 
 ## Roadmap
 
-- `gemini` CLI backend and `MULL_BACKENDS` to pick the backend order
 - Opt-in image input for CLI backends (`MULL_CLI_VISION`)
 - Later: keyring key storage, packaging (AUR)
 
