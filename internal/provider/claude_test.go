@@ -10,13 +10,13 @@ import (
 	"time"
 )
 
-// fakeClaude puts a `claude` script first on PATH; it records its args and stdin.
-func fakeClaude(t *testing.T, script string) (argsFile, stdinFile string) {
+// fakeCLI puts a script named name first on PATH; it records its args and stdin.
+func fakeCLI(t *testing.T, name, script string) (argsFile, stdinFile string) {
 	t.Helper()
 	dir := t.TempDir()
 	argsFile, stdinFile = filepath.Join(dir, "args"), filepath.Join(dir, "stdin")
 	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + argsFile + "\ncat > " + stdinFile + "\n" + script + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(body), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -24,7 +24,7 @@ func fakeClaude(t *testing.T, script string) (argsFile, stdinFile string) {
 }
 
 func TestClaudeCLIComplete(t *testing.T) {
-	argsFile, stdinFile := fakeClaude(t, `echo '{"result":"Hello.","is_error":false,"modelUsage":{"claude-haiku-5-5":{}}}'`)
+	argsFile, stdinFile := fakeCLI(t, "claude", `echo '{"result":"Hello.","is_error":false,"modelUsage":{"claude-haiku-5-5":{}}}'`)
 
 	got, err := ClaudeCLI{Model: "haiku"}.Complete(context.Background(), "be brief", "hi")
 	if err != nil {
@@ -45,7 +45,7 @@ func TestClaudeCLIComplete(t *testing.T) {
 }
 
 func TestClaudeCLINonzeroExitWithJSON(t *testing.T) {
-	fakeClaude(t, `echo '{"result":"Hello.","is_error":false,"modelUsage":{"claude-haiku-5-5":{}}}'; exit 3`)
+	fakeCLI(t, "claude", `echo '{"result":"Hello.","is_error":false,"modelUsage":{"claude-haiku-5-5":{}}}'; exit 3`)
 
 	_, err := ClaudeCLI{}.Complete(context.Background(), "x", "y")
 	if err == nil || !strings.Contains(err.Error(), "exit status 3") {
@@ -54,7 +54,7 @@ func TestClaudeCLINonzeroExitWithJSON(t *testing.T) {
 }
 
 func TestClaudeCLIModelIsDeterministic(t *testing.T) {
-	fakeClaude(t, `echo '{"result":"Hello.","is_error":false,"modelUsage":{"z-model":{},"a-model":{},"m-model":{}}}'`)
+	fakeCLI(t, "claude", `echo '{"result":"Hello.","is_error":false,"modelUsage":{"z-model":{},"a-model":{},"m-model":{}}}'`)
 
 	got, err := ClaudeCLI{}.Complete(context.Background(), "x", "y")
 	if err != nil {
@@ -66,7 +66,7 @@ func TestClaudeCLIModelIsDeterministic(t *testing.T) {
 }
 
 func TestClaudeCLIError(t *testing.T) {
-	fakeClaude(t, `echo '{"result":"Not logged in · Please run /login","is_error":true}'`)
+	fakeCLI(t, "claude", `echo '{"result":"Not logged in · Please run /login","is_error":true}'`)
 	_, err := ClaudeCLI{}.Complete(context.Background(), "x", "y")
 	if err == nil || !strings.Contains(err.Error(), "Not logged in") {
 		t.Fatalf("err = %v, want the CLI's message", err)
@@ -74,7 +74,7 @@ func TestClaudeCLIError(t *testing.T) {
 }
 
 func TestClaudeCLITimeout(t *testing.T) {
-	fakeClaude(t, "sleep 5")
+	fakeCLI(t, "claude", "sleep 5")
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	_, err := ClaudeCLI{}.Complete(ctx, "x", "y")

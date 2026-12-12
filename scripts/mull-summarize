@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 icon="$(dirname "$(readlink -f "$0")")/../assets/mascot-summarize.png"
+. "$(dirname "$(readlink -f "$0")")/mull-anim"
 
 input=$(wl-paste --primary --no-newline 2>/dev/null)
 if [[ -z $input ]]; then
@@ -8,8 +9,12 @@ if [[ -z $input ]]; then
 fi
 
 id=$(notify-send -a mull -i "$icon" -p "mull" "Summarizing…")
+animate summarize "$id" "mull" "Summarizing…"
 
-if out=$(printf '%s' "$input" | mull summarize 2>&1); then
+out=$(printf '%s' "$input" | mull summarize 2>&1)
+ok=$?
+stop_anim
+if ((ok == 0)); then
 	printf '%s' "$out" | wl-copy
 	notify-send -a mull -i "$icon" -r "$id" "Summary, ready to paste" "$out"
 else
