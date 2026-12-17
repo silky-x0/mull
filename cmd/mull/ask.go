@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const askSystem = "You are a knowledgeable assistant. Answer the question accurately and concisely. Output only the answer, with no preamble or questions back."
+const askSystem = "You are a knowledgeable assistant. Answer the question accurately and concisely. Output only the final answer as plain text without Markdown, with no preamble, reasoning or questions back."
 
 func ask(verbose, stream bool, args []string) error {
 	q, err := askQuestion(args)

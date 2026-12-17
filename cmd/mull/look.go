@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	lookSystem    = "You are looking at a region of the user's screen. Answer accurately and concisely from what it shows. Output only the answer, with no preamble or questions back."
+	lookSystem    = "You are looking at a region of the user's screen. Answer accurately from what it shows, in a few short sentences; for an error, name the cause and the exact fix. Output only the final answer as plain text without Markdown, with no preamble, reasoning or questions back."
 	lookSummarize = "Summarize what this screen region shows."
 	maxImageBytes = 32 << 20
 )

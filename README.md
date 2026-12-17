@@ -229,7 +229,8 @@ bind = SUPER, M, exec, mull-menu
 ```
 
 **Ask.** [`scripts/mull-ask`](scripts/mull-ask) opens a rofi prompt for a
-question, then copies the answer and shows it in a notification.
+question, then copies the answer and shows it in a notification and in full in
+a rofi box (Escape closes it).
 
 ```ini
 bind = SUPER ALT, A, exec, mull-ask
@@ -253,8 +254,8 @@ hl.bind("SUPER + ALT + C", hl.dsp.exec_cmd("mull-summarize"), { description = "s
 
 **Look.** [`scripts/mull-look`](scripts/mull-look) lets you drag out a screen
 region, then opens rofi: pick `copy text` (local OCR, nothing is sent anywhere),
-`summarize`, or type a question about the region. The answer is copied and shown
-in a notification. Groq reads the image with its vision model; backends that
+`summarize`, or type a question about the region. The answer is copied, shown
+in a notification and in full in a rofi box (Escape closes it). Groq reads the image with its vision model; backends that
 can't see get the region's text through `tesseract` instead.
 
 ```ini
