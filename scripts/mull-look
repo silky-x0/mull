@@ -16,14 +16,16 @@ region=$(slurp) || exit 0
 grim -g "$region" "$img" || exit 1
 
 args=(-dmenu -i -p "mull look" -theme-str 'entry { placeholder: "Pick, or ask about the region…"; }')
+theme=() box=()
 if [[ -f ~/.local/share/rofi/themes/clipboard.rasi ]]; then
 	round=$(hyprctl -j getoption decoration:rounding | jq '.int')
 	border=$(hyprctl -j getoption general:border_size | jq '.int')
-	args+=(-theme clipboard
+	theme=(-theme clipboard
 		-theme-str "window { border: ${border}px; border-radius: $((round * 3 / 2))px; } element { border-radius: $((round == 0 ? 5 : round))px; }")
+	box=(-theme-str 'window { height: 0; } error-message { padding: 24px; background-color: @main-bg; } textbox { text-color: @main-fg; background-color: transparent; }')
 fi
 
-choice=$(printf 'copy text\nsummarize\n' | rofi "${args[@]}") || exit 0
+choice=$(printf 'copy text\nsummarize\n' | rofi "${args[@]}" "${theme[@]}") || exit 0
 [[ -z $choice ]] && exit 0
 
 if [[ $choice == "copy text" ]]; then
@@ -47,6 +49,8 @@ stop_anim
 if ((ok == 0)); then
 	printf '%s' "$out" | wl-copy
 	notify-send -a mull -i "$icon" -r "$id" "Answer, ready to paste" "$out"
+	# A notification shows a few lines; the box shows the whole answer.
+	rofi -e "$out" "${theme[@]}" "${box[@]}"
 else
 	notify-send -a mull -i "$icon" -r "$id" -u critical "mull failed" "$out"
 	exit 1
